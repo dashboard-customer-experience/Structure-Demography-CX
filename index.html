@@ -380,6 +380,7 @@ const csv = (gid) => `${CSV_BASE}?gid=${gid}&single=true&output=csv`;
 const BUDGET_URL = csv("798494502");
 
 const DATA_SOURCES = [
+  { label: "December 2026", url: csv("1952924015") },
   { label: "November 2026",  url: csv("0") },
   { label: "October 2026",   url: csv("678926473") },
   { label: "September 2026",  url: csv("373429296") },
@@ -396,7 +397,7 @@ const DATA_SOURCES = [
 /* Urutan kronologis untuk resume (Jan -> Nov) */
 const RESUME_ORDER = [
   "January 2026","February 2026","March 2026","April 2026","May 2026","June 2026",
-  "July 2026","August 2026","September 2026","October 2026","November 2026"
+  "July 2026","August 2026","September 2026","October 2026","November 2026","December 2026"
 ];
 
 /* ============================================================
@@ -924,6 +925,19 @@ async function init() {
   buildResume();
 }
 init();
+// Auto-refresh tiap 24 jam
+const REFRESH_MS = 24 * 60 * 60 * 1000;
+const loadedAt = Date.now();
+
+// Cek tiap menit (halaman yang dibiarkan nyala, misal di monitor)
+setInterval(() => {
+  if (Date.now() - loadedAt >= REFRESH_MS) location.reload();
+}, 60 * 1000);
+
+// Cek pas tab dibuka lagi (HP sering "tidur" di background)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - loadedAt >= REFRESH_MS) location.reload();
+});
 </script>
 </body>
 </html>
