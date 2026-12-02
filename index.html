@@ -264,6 +264,13 @@
       </table>
     </div>
   </div>
+  <div class="resume-box">
+  <h3>📉 Churn Bulanan</h3>
+  <div class="hint">Churn % = resign bulan itu ÷ headcount awal bulan (total bulan sebelumnya). Data tanpa nama.</div>
+  <div class="resume-scroll"><table class="resume-table" id="churnSummary"></table></div>
+  <h3 id="churnDetailTitle" style="margin-top:20px"></h3>
+  <div class="resume-scroll"><table class="resume-table" id="churnDetail"></table></div>
+</div>
 
   <div class="cards" id="cards"></div>
 
@@ -876,6 +883,7 @@ function build(rows, monthLabel) {
 
 /* ---------- load data from a source ---------- */
 async function loadData(url, monthLabel) {
+    if (typeof churnRenderDetail === 'function') churnRenderDetail(monthLabel);
   document.getElementById("tableStatus").textContent = "Memuat data...";
   try {
     const res = await fetch(url + "&t=" + Date.now());
@@ -924,7 +932,94 @@ async function init() {
   loadData(DATA_SOURCES[0].url, DATA_SOURCES[0].label);
   buildResume();
 }
-init();
+/* ===== CHURN ===== */
+const RESIGN_URL = csv("172386572");
+const JAN_HEADCOUNT_AWAL = null; // isi angka kalau tau headcount awal Januari, null = tampil "-"
+let CHURN = null, churnLabel = null;
+
+function churnParseCSV(t){
+  const rows=[]; let row=[], cell='', q=false;
+  for(let i=0;i<t.length;i++){
+    const c=t[i];
+    if(q){ if(c==='"'){ if(t[i+1]==='"'){cell+='"';i++;} else q=false; } else cell+=c; }
+    else if(c==='"') q=true;
+    else if(c===','){ row.push(cell); cell=''; }
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&t[i+1]==='\n') i++; row.push(cell); rows.push(row); row=[]; cell=''; }
+    else cell+=c;
+  }
+  if(cell!==''||row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function churnDate(s){
+  const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((s||'').trim());
+  return m ? new Date(+m[3], +m[2]-1, +m[1]) : null;
+}
+function churnFmt(d){
+  return d ? String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear() : '-';
+}
+function churnTenure(j,r){
+  if(!j||!r||r<j) return '-';
+  const days=Math.round((r-j)/86400000);
+  if(days<30) return days+' hari';
+  const mo=(r.getFullYear()-j.getFullYear())*12+r.getMonth()-j.getMonth()-(r.getDate()<j.getDate()?1:0);
+  if(mo<12) return mo+' bulan';
+  const y=Math.floor(mo/12), s=mo%12;
+  return y+' thn'+(s?' '+s+' bln':'');
+}
+async function churnFetch(url){
+  const res=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now());
+  if(!res.ok) throw new Error('Gagal fetch '+url);
+  return churnParseCSV(await res.text());
+}
+async function loadChurn(){
+  try{
+    const byMonth={}, headcount={};
+    (await churnFetch(RESIGN_URL)).forEach(r=>{
+      const bulan=(r[0]||'').trim();
+      if(!bulan||bulan==='Bulan') return;
+      const resign=churnDate(r[4]);
+      if(!resign) return;
+      (byMonth[bulan]=byMonth[bulan]||[]).push({join:churnDate(r[3]), resign});
+    });
+    await Promise.all(RESUME_ORDER.map(async label=>{
+      const src=DATA_SOURCES.find(d=>d.label===label);
+      if(!src) return;
+      try{
+        const rows=await churnFetch(src.url);
+        headcount[label]=rows.filter(r=>{const n=(r[0]||'').trim(); return n && n!=='Nama';}).length;
+      }catch(e){}
+    }));
+    CHURN={byMonth,headcount};
+    churnRenderSummary();
+    if(churnLabel) churnRenderDetail(churnLabel);
+  }catch(e){ console.error('Churn error',e); }
+}
+function churnRenderSummary(){
+  const el=document.getElementById('churnSummary'); if(!el||!CHURN) return;
+  let h='<thead><tr><th>Bulan</th><th>Headcount Awal</th><th>Churn</th><th>Churn %</th><th>Join &amp; resign di bulan sama</th></tr></thead><tbody>';
+  RESUME_ORDER.forEach((label,i)=>{
+    if(CHURN.headcount[label]===undefined) return;
+    const awal=i===0?JAN_HEADCOUNT_AWAL:CHURN.headcount[RESUME_ORDER[i-1]];
+    const list=CHURN.byMonth[label]||[];
+    const same=list.filter(x=>x.join&&x.join.getFullYear()===x.resign.getFullYear()&&x.join.getMonth()===x.resign.getMonth()).length;
+    const pct=awal?(list.length/awal*100).toFixed(1)+'%':'-';
+    h+=`<tr><td>${label}</td><td>${awal??'-'}</td><td>${list.length}</td><td>${pct}</td><td>${same}</td></tr>`;
+  });
+  el.innerHTML=h+'</tbody>';
+}
+function churnRenderDetail(label){
+  churnLabel=label;
+  const el=document.getElementById('churnDetail'), ttl=document.getElementById('churnDetailTitle');
+  if(!el||!CHURN) return;
+  const list=(CHURN.byMonth[label]||[]).slice().sort((a,b)=>a.resign-b.resign);
+  ttl.textContent=`Resign ${label}: ${list.length} orang`;
+  if(!list.length){ el.innerHTML='<tbody><tr><td>Tidak ada data resign bulan ini</td></tr></tbody>'; return; }
+  el.innerHTML='<thead><tr><th>No</th><th>Join Date</th><th>Resign Date</th><th>Masa Kerja</th></tr></thead><tbody>'+
+    list.map((x,i)=>`<tr><td>${i+1}</td><td>${churnFmt(x.join)}</td><td>${churnFmt(x.resign)}</td><td>${churnTenure(x.join,x.resign)}</td></tr>`).join('')+'</tbody>';
+}
+loadChurn();
+  
+  init();
 // Auto-refresh tiap 24 jam
 const REFRESH_MS = 24 * 60 * 60 * 1000;
 const loadedAt = Date.now();
