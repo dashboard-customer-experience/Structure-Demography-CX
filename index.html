@@ -245,6 +245,8 @@
           <tr>
             <th rowspan="2">Bulan</th>
             <th rowspan="2" class="grp-total">Total MP</th>
+            <th rowspan="2" class="grp-total">Budget MP</th>
+            <th rowspan="2" class="grp-total">Gap</th>
             <th colspan="4" class="grp-role">Role / Unit</th>
             <th colspan="3" class="grp-jab">Jabatan</th>
           </tr>
@@ -259,7 +261,7 @@
           </tr>
         </thead>
         <tbody id="resumeBody">
-          <tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px">Memuat data 11 bulan...</td></tr>
+          <tr><td colspan="11" style="text-align:center;color:var(--muted);padding:20px">Memuat data 11 bulan...</td></tr>
         </tbody>
       </table>
     </div>
@@ -645,12 +647,19 @@ async function buildResume() {
     const isLatest = (label === latest);
     const cls = isLatest ? ' class="resume-latest"' : '';
     if (!d) {
-      rowsHtml += `<tr${cls}><td>${label}</td><td colspan="8" style="color:var(--muted)">(gagal dimuat)</td></tr>`;
+      rowsHtml += `<tr${cls}><td>${label}</td><td colspan="10" style="color:var(--muted)">(gagal dimuat)</td></tr>`;
       return;
     }
+    const bg = BUDGET[label];
+    const budTot = bg ? (bg["Shiftlead"]||0) + (bg["Senior Agent"]||0) + (bg["Junior Agent"]||0) : null;
+    const gap = budTot === null ? null : d.total - budTot;
+    const gapTxt = gap === null ? '-' : (gap > 0 ? '+' + gap : gap);
+    const gapClr = gap === null || gap === 0 ? '' : (gap < 0 ? 'color:#cf222e;' : 'color:#1a7f37;');
     rowsHtml += `<tr${cls}>
       <td>${label}${isLatest ? ' ⭐' : ''}</td>
       <td class="grp-total">${d.total}</td>
+      <td class="grp-total">${budTot === null ? '-' : budTot}</td>
+      <td class="grp-total" style="font-weight:700;${gapClr}">${gapTxt}</td>
       <td class="grp-role">${d.ccu}</td>
       <td class="grp-role">${d.hcu}</td>
       <td class="grp-role">${d.slRole}</td>
